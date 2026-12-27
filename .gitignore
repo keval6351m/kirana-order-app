@@ -25,4 +25,7 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Local PDFs / scratch notes
+*.pdf
+
 *.pdf
