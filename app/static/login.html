@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Store Login - Kirana Order App</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-header">Store Login</div>
+      <form id="login-form" class="auth-body">
+        <div id="auth-error" class="notice error hidden"></div>
+        <div>
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required placeholder="owner@example.com">
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Enter password">
+        </div>
+        <button id="submit-btn" class="btn btn-full" type="submit">Login</button>
+        <a class="auth-link" href="/signup">New store? Sign up</a>
+      </form>
+    </div>
+  </div>
+  <script src="/static/auth.js"></script>
+</body>
+</html>

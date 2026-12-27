@@ -3,22 +3,48 @@ import hmac
 import io
 import json
 import os
+import sqlite3
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from app.db import connect, milli_to_units_str, paise_to_rupees_str, transaction
+from app.auth import (
+    clear_session_cookie,
+    generate_api_key,
+    get_optional_session,
+    make_unique_slug,
+    require_csrf,
+    require_session,
+    set_session_cookie,
+)
+from app.db import (
+    connect,
+    hash_password,
+    milli_to_units_str,
+    paise_to_rupees_str,
+    rupees_to_paise,
+    transaction,
+    units_to_milli,
+    verify_password,
+)
 from app.llm import LLMError, ParsedAction, detect_fallback_language, parse_message
 from app.orders import (
     add_item_tx,
     cancel_order_tx,
     get_open_order_tx,
+    is_whole_unit,
+    mark_order_done,
     remove_item_tx,
     set_item_qty_tx,
 )
 from app.seed import seed_from_csv
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 MAX_HISTORY_MESSAGES = 12
 
@@ -507,3 +533,381 @@ def get_orders_csv(x_api_key: str | None = Header(default=None, alias="X-API-Key
         )
 
     return Response(content=buf.getvalue(), media_type="text/csv; charset=utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Owner auth, products, orders & static UI routes (Step 6)
+# ---------------------------------------------------------------------------
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+class SignupIn(BaseModel):
+    name: str
+    email: str
+    password: str
+
+    @field_validator("name", "email", "password")
+    @classmethod
+    def check_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field cannot be blank")
+        return value
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+    @field_validator("email", "password")
+    @classmethod
+    def check_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field cannot be blank")
+        return value
+
+
+class ProductIn(BaseModel):
+    name: str
+    unit: str
+    price: str | int | float
+    stock: str | int | float
+
+
+def _parse_product_fields(body: ProductIn) -> tuple[str, str, int, int]:
+    name = body.name.strip()
+    unit = body.unit.strip()
+    if not name or not unit:
+        raise HTTPException(status_code=400, detail="Product name and unit are required.")
+    if len(name) > 80 or len(unit) > 30:
+        raise HTTPException(status_code=400, detail="Product name or unit is too long.")
+
+    try:
+        price_paise = rupees_to_paise(body.price)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid price: {exc}") from exc
+
+    try:
+        stock_milli = units_to_milli(body.stock)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid stock: {exc}") from exc
+
+    if is_whole_unit(unit) and stock_milli % 1000 != 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Stock for {unit} must be a whole number.",
+        )
+    return name, unit, price_paise, stock_milli
+
+
+def _owner_profile(session) -> dict[str, Any]:
+    return {
+        "id": session.store_id,
+        "slug": session.slug,
+        "name": session.name,
+        "email": session.email,
+        "api_key": session.api_key,
+        "store_link": f"/s/{session.slug}",
+        "csrf_token": session.csrf_token,
+    }
+
+
+def _product_to_dict(row) -> dict[str, Any]:
+    return {
+        "id": int(row["id"]),
+        "name": str(row["name"]),
+        "unit": str(row["unit"]),
+        "price_rs": paise_to_rupees_str(int(row["price"])),
+        "stock": milli_to_units_str(int(row["stock"])),
+    }
+
+
+@app.get("/")
+def root_page(request: Request):
+    conn = connect()
+    try:
+        session = get_optional_session(request, conn)
+    finally:
+        conn.close()
+    target = "/owner" if session is not None else "/login"
+    return RedirectResponse(url=target, status_code=302)
+
+
+@app.get("/login")
+def login_page():
+    return FileResponse(STATIC_DIR / "login.html")
+
+
+@app.get("/signup")
+def signup_page():
+    return FileResponse(STATIC_DIR / "signup.html")
+
+
+@app.get("/owner")
+def owner_page(request: Request):
+    conn = connect()
+    try:
+        session = get_optional_session(request, conn)
+    finally:
+        conn.close()
+    if session is None:
+        return RedirectResponse(url="/login", status_code=302)
+    return FileResponse(STATIC_DIR / "owner.html")
+
+
+@app.post("/api/auth/signup")
+def api_signup(body: SignupIn, response: Response) -> dict[str, Any]:
+    name = body.name.strip()
+    email = body.email.strip().lower()
+    password = body.password
+
+    if len(name) > 80:
+        raise HTTPException(status_code=400, detail="Store name is too long.")
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+
+    with transaction() as db:
+        existing = db.execute("SELECT id FROM stores WHERE LOWER(email) = ?", (email,)).fetchone()
+        if existing is not None:
+            raise HTTPException(status_code=409, detail="Email is already registered.")
+
+        slug = make_unique_slug(db, name)
+        api_key = generate_api_key()
+        pw_hash = hash_password(password)
+        cur = db.execute(
+            """
+            INSERT INTO stores (slug, name, email, pw_hash, api_key)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (slug, name, email, pw_hash, api_key),
+        )
+        store_id = int(cur.lastrowid)
+
+    csrf_token = set_session_cookie(response, store_id)
+    return {
+        "id": store_id,
+        "slug": slug,
+        "name": name,
+        "email": email,
+        "api_key": api_key,
+        "store_link": f"/s/{slug}",
+        "csrf_token": csrf_token,
+    }
+
+
+@app.post("/api/auth/login")
+def api_login(body: LoginIn, response: Response) -> dict[str, Any]:
+    email = body.email.strip().lower()
+    conn = connect()
+    try:
+        store = conn.execute(
+            "SELECT id, slug, name, email, pw_hash, api_key FROM stores WHERE LOWER(email) = ?",
+            (email,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if store is None or not verify_password(body.password, str(store["pw_hash"])):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    store_id = int(store["id"])
+    csrf_token = set_session_cookie(response, store_id)
+    return {
+        "id": store_id,
+        "slug": str(store["slug"]),
+        "name": str(store["name"]),
+        "email": str(store["email"]),
+        "api_key": str(store["api_key"]),
+        "store_link": f"/s/{store['slug']}",
+        "csrf_token": csrf_token,
+    }
+
+
+@app.post("/api/auth/logout")
+def api_logout(request: Request, response: Response) -> dict[str, str]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+    finally:
+        conn.close()
+    require_csrf(request, session)
+    clear_session_cookie(response)
+    return {"status": "ok"}
+
+
+@app.get("/api/owner/me")
+def api_owner_me(request: Request) -> dict[str, Any]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+    finally:
+        conn.close()
+    return _owner_profile(session)
+
+
+@app.get("/api/products")
+def api_list_products(request: Request) -> dict[str, Any]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+        rows = conn.execute(
+            "SELECT id, name, unit, price, stock FROM products WHERE store_id = ? ORDER BY name ASC",
+            (session.store_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {"products": [_product_to_dict(r) for r in rows]}
+
+
+@app.post("/api/products", status_code=201)
+def api_create_product(body: ProductIn, request: Request) -> dict[str, Any]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+    finally:
+        conn.close()
+    require_csrf(request, session)
+
+    name, unit, price_paise, stock_milli = _parse_product_fields(body)
+
+    with transaction() as db:
+        dup = db.execute(
+            "SELECT id FROM products WHERE store_id = ? AND LOWER(name) = LOWER(?)",
+            (session.store_id, name),
+        ).fetchone()
+        if dup is not None:
+            raise HTTPException(status_code=409, detail="Product with this name already exists.")
+        try:
+            cur = db.execute(
+                """
+                INSERT INTO products (store_id, name, unit, price, stock)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (session.store_id, name, unit, price_paise, stock_milli),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Product with this name already exists.") from exc
+        row = db.execute(
+            "SELECT id, name, unit, price, stock FROM products WHERE id = ? AND store_id = ?",
+            (int(cur.lastrowid), session.store_id),
+        ).fetchone()
+    return {"product": _product_to_dict(row)}
+
+
+@app.put("/api/products/{product_id}")
+def api_update_product(product_id: int, body: ProductIn, request: Request) -> dict[str, Any]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+    finally:
+        conn.close()
+    require_csrf(request, session)
+
+    name, unit, price_paise, stock_milli = _parse_product_fields(body)
+
+    with transaction() as db:
+        existing = db.execute(
+            "SELECT id FROM products WHERE id = ? AND store_id = ?",
+            (product_id, session.store_id),
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Product not found.")
+
+        dup = db.execute(
+            "SELECT id FROM products WHERE store_id = ? AND LOWER(name) = LOWER(?) AND id != ?",
+            (session.store_id, name, product_id),
+        ).fetchone()
+        if dup is not None:
+            raise HTTPException(status_code=409, detail="Another product with this name already exists.")
+
+        db.execute(
+            """
+            UPDATE products
+            SET name = ?, unit = ?, price = ?, stock = ?
+            WHERE id = ? AND store_id = ?
+            """,
+            (name, unit, price_paise, stock_milli, product_id, session.store_id),
+        )
+        row = db.execute(
+            "SELECT id, name, unit, price, stock FROM products WHERE id = ? AND store_id = ?",
+            (product_id, session.store_id),
+        ).fetchone()
+    return {"product": _product_to_dict(row)}
+
+
+@app.get("/api/orders")
+def api_list_orders(request: Request) -> dict[str, Any]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+        order_rows = conn.execute(
+            """
+            SELECT id, phone, status, created_at, updated_at
+            FROM orders
+            WHERE store_id = ?
+            ORDER BY id DESC
+            """,
+            (session.store_id,),
+        ).fetchall()
+
+        item_rows = conn.execute(
+            """
+            SELECT oi.order_id, p.name, p.unit, oi.qty, oi.amount
+            FROM order_items oi
+            JOIN products p
+              ON p.id = oi.product_id AND p.store_id = oi.store_id
+            WHERE oi.store_id = ? AND p.store_id = ?
+            ORDER BY p.name ASC
+            """,
+            (session.store_id, session.store_id),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    items_by_order: dict[int, list[dict[str, Any]]] = {}
+    totals_by_order: dict[int, int] = {}
+    for item in item_rows:
+        oid = int(item["order_id"])
+        amt = int(item["amount"])
+        totals_by_order[oid] = totals_by_order.get(oid, 0) + amt
+        items_by_order.setdefault(oid, []).append(
+            {
+                "name": str(item["name"]),
+                "unit": str(item["unit"]),
+                "qty": milli_to_units_str(int(item["qty"])),
+                "amount_rs": paise_to_rupees_str(amt),
+            }
+        )
+
+    orders = [
+        {
+            "order_id": int(o["id"]),
+            "phone": str(o["phone"]),
+            "status": str(o["status"]),
+            "items": items_by_order.get(int(o["id"]), []),
+            "total_rs": paise_to_rupees_str(totals_by_order.get(int(o["id"]), 0)),
+            "created_at": str(o["created_at"]),
+            "updated_at": str(o["updated_at"]),
+        }
+        for o in order_rows
+    ]
+    return {"orders": orders}
+
+
+@app.post("/api/orders/{order_id}/done")
+def api_mark_order_done(order_id: int, request: Request) -> dict[str, Any]:
+    conn = connect()
+    try:
+        session = require_session(request, conn)
+    finally:
+        conn.close()
+    require_csrf(request, session)
+
+    res = mark_order_done(session.store_id, order_id)
+    if not res.ok:
+        if res.code == "order_not_found":
+            raise HTTPException(status_code=404, detail=res.message)
+        raise HTTPException(status_code=409, detail=res.message)
+    return {"status": "done", "order_id": order_id}

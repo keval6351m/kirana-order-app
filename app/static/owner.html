@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Store Dashboard - Kirana Order App</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div id="store-title" class="brand">Store Dashboard</div>
+      <nav class="nav">
+        <button id="tab-orders" class="nav-btn active" type="button">Orders</button>
+        <button id="tab-products" class="nav-btn" type="button">Products</button>
+        <button id="logout-btn" class="nav-btn" type="button">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="notice" class="notice hidden"></div>
+
+    <section class="info-grid">
+      <div class="info-card">
+        <div class="info-label">Customer Order Link</div>
+        <div class="info-row">
+          <div id="store-link-text" class="mono-box"></div>
+          <button id="copy-link-btn" class="btn-outline" type="button">Copy</button>
+        </div>
+      </div>
+      <div class="info-card">
+        <div class="info-label">Store API Key (for /orders.csv)</div>
+        <div class="info-row">
+          <div id="api-key-text" class="mono-box"></div>
+          <button id="copy-key-btn" class="btn-outline" type="button">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="orders-section">
+      <div class="section-head">
+        <h2>Orders</h2>
+        <button id="refresh-orders-btn" class="btn-outline" type="button">Refresh</button>
+      </div>
+      <div id="orders-container"></div>
+    </section>
+
+    <section id="products-section" class="hidden">
+      <div class="section-head">
+        <h2>My Products</h2>
+        <button id="toggle-add-btn" class="btn btn-sm" type="button">+ Add product</button>
+      </div>
+
+      <form id="product-form" class="product-form hidden">
+        <div class="form-grid">
+          <div>
+            <label for="prod-name">Product name</label>
+            <input id="prod-name" type="text" maxlength="80" required placeholder="e.g. Sugar">
+          </div>
+          <div>
+            <label for="prod-unit">Unit</label>
+            <input id="prod-unit" type="text" maxlength="30" required placeholder="kg / packet / piece">
+          </div>
+          <div>
+            <label for="prod-price">Price (Rs)</label>
+            <input id="prod-price" type="number" step="0.01" min="0" required placeholder="46">
+          </div>
+          <div>
+            <label for="prod-stock">Stock</label>
+            <input id="prod-stock" type="number" step="any" min="0" required placeholder="50">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button id="save-product-btn" class="btn btn-sm" type="submit">Save product</button>
+          <button id="cancel-product-btn" class="btn-outline" type="button">Cancel</button>
+        </div>
+      </form>
+
+      <div id="products-container"></div>
+    </section>
+  </main>
+
+  <script src="/static/owner.js"></script>
+</body>
+</html>
