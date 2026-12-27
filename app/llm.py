@@ -117,6 +117,92 @@ def _strip_code_fence(text: str) -> str:
     return cleaned.strip()
 
 
+_FILLER_TOKENS = frozenset(
+    {
+        "please",
+        "pls",
+        "plz",
+        "want",
+        "need",
+        "give",
+        "me",
+        "send",
+        "add",
+        "only",
+        "just",
+        "the",
+        "for",
+        "of",
+        "order",
+        "chahiye",
+        "chahie",
+        "chaiye",
+        "dena",
+        "de",
+        "do",
+        "dedo",
+        "bhej",
+        "bhejo",
+        "la",
+        "lao",
+        "rakh",
+        "rakho",
+        "daal",
+        "dalna",
+        "hai",
+        "bhai",
+        "ji",
+        "packet",
+        "packets",
+        "pkt",
+        "pkts",
+        "pack",
+        "packs",
+        "piece",
+        "pieces",
+        "pc",
+        "pcs",
+        "bottle",
+        "bottles",
+        "box",
+        "boxes",
+    }
+)
+
+
+def _normalize_text(text: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9\u0900-\u097f]+", " ", text.lower())
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _plural_unit(unit: str) -> str:
+    u = unit.strip().lower()
+    if u in {"kg", "g", "ml", "l", "litre", "liter"}:
+        return unit
+    return unit if u.endswith("s") else f"{unit}s"
+
+
+def is_missing_explicit_qty(user_text: str, product_name: str) -> bool:
+    """Return True when the user named a sized product (e.g. 'Sunflower oil 1 L' or 'Milk 500 ml')
+    without giving an explicit quantity separate from the size embedded in the product name."""
+    if not user_text or not re.search(r"\d", product_name):
+        return False
+    norm_user = _normalize_text(user_text)
+    norm_name = _normalize_text(product_name)
+    if not norm_user or not norm_name:
+        return False
+
+    pattern = re.compile(r"(?<!\w)" + re.escape(norm_name) + r"(?!\w)")
+    if not pattern.search(norm_user):
+        return False
+
+    remainder = pattern.sub(" ", norm_user)
+    tokens = [tok for tok in remainder.split() if tok]
+    if not tokens:
+        return True
+    return all(tok in _FILLER_TOKENS for tok in tokens)
+
+
 def _clarify_question(language: str, kind: str, name: str = "", unit: str = "") -> str:
     if kind == "whole_unit":
         if language == "hi":
@@ -124,6 +210,12 @@ def _clarify_question(language: str, kind: str, name: str = "", unit: str = "") 
         if language == "hinglish":
             return f"Please {name} ke liye whole number {unit} bataiye."
         return f"Please specify a whole number of {unit} for {name}."
+    if kind == "missing_qty":
+        if language == "hi":
+            return f"{name} के कितने {unit} चाहिए?"
+        if language == "hinglish":
+            return f"{name} ke kitne {unit} chahiye?"
+        return f"How many {_plural_unit(unit)} of {name} would you like?"
     if language == "hi":
         return "कृपया सही प्रोडक्ट और मात्रा बताएं।"
     if language == "hinglish":
@@ -176,6 +268,7 @@ def build_system_prompt(
         "RULES:\n"
         "- Use ONLY product_id from PRODUCTS. Never guess or substitute.\n"
         "- Conversions: 1 litre doodh=2 packets Milk 500 ml; aadha litre=1; 1.5 litre=3; aadha/half kg=0.5; pav/250g=0.25; dedh=1.5; dhai=2.5; 1 dozen/darjan=12.\n"
+        "- Size in product name is NOT a quantity: if customer types 'Sunflower oil 1 L', 'Groundnut oil 1 L', or 'Milk 500 ml' without a separate count, actions=[], ask how many packets (e.g. 'Sunflower oil 1 L ke kitne packet chahiye?'). '2 Sunflower oil 1 L' or '1 litre doodh' (=2 packets Milk 500 ml) DO have a quantity.\n"
         "- Ambiguous/missing qty: actions=[], ask in customer's language BOTH which exact variant AND how many packets/units (e.g. 'tel dena' -> language='hinglish', question='Aapko Sunflower oil 1 L chahiye ya Groundnut oil 1 L, aur kitne packet?').\n"
         "- Remove item in OPEN_ORDER (e.g. 'sugar hata do') -> remove without asking qty. 'order cancel karo' -> cancel.\n"
         "- Custom price/discount (e.g. 'sugar 40 me do', '40 ma aapo') -> [{\"type\":\"bargain\"}], do NOT add item.\n"
@@ -186,7 +279,9 @@ def build_system_prompt(
     )
 
 
-def validate_llm_payload(raw: Any, products: list[dict[str, Any]]) -> ParsedMessage:
+def validate_llm_payload(
+    raw: Any, products: list[dict[str, Any]], user_text: str = ""
+) -> ParsedMessage:
     if not isinstance(raw, dict):
         raise LLMError("LLM payload must be a JSON object")
 
@@ -194,6 +289,8 @@ def validate_llm_payload(raw: Any, products: list[dict[str, Any]]) -> ParsedMess
     language = raw_lang.strip().lower() if isinstance(raw_lang, str) else "en"
     if language not in ALLOWED_LANGUAGES:
         language = "en"
+    if language == "hi" and user_text and not any("\u0900" <= ch <= "\u097f" for ch in user_text):
+        language = "hinglish"
 
     raw_actions = raw.get("actions")
     if not isinstance(raw_actions, list):
@@ -250,6 +347,14 @@ def validate_llm_payload(raw: Any, products: list[dict[str, Any]]) -> ParsedMess
                     actions=[],
                     question=_clarify_question(
                         language, "whole_unit", name=product["name"], unit=product["unit"]
+                    ),
+                )
+            if action_type == "add" and is_missing_explicit_qty(user_text, product["name"]):
+                return ParsedMessage(
+                    language=language,
+                    actions=[],
+                    question=_clarify_question(
+                        language, "missing_qty", name=product["name"], unit=product["unit"]
                     ),
                 )
             validated.append(
@@ -369,4 +474,4 @@ def parse_message(
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise LLMError("LLM returned invalid JSON response") from exc
 
-    return validate_llm_payload(parsed_json, products)
+    return validate_llm_payload(parsed_json, products, user_text=user_text)

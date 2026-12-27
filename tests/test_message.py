@@ -374,3 +374,94 @@ def test_roman_text_never_gets_devanagari_reply(tmp_path, monkeypatch):
     reply = res.json()["reply"]
     assert "Ho gaya!" in reply
     assert not any("\u0900" <= ch <= "\u097f" for ch in reply)
+
+
+def test_size_in_product_name_is_not_treated_as_quantity():
+    from app.llm import is_missing_explicit_qty
+
+    products = [
+        {"id": 1, "name": "Sunflower oil 1 L", "unit": "packet", "price": 15500, "stock": 12000},
+        {"id": 2, "name": "Milk 500 ml", "unit": "packet", "price": 3400, "stock": 30000},
+        {"id": 3, "name": "Sugar", "unit": "kg", "price": 4600, "stock": 50000},
+    ]
+
+    # Exact sized product name (with or without filler words) must ask for quantity.
+    assert is_missing_explicit_qty("Sunflower oil 1 L", "Sunflower oil 1 L") is True
+    assert is_missing_explicit_qty("sunflower oil 1 l chahiye", "Sunflower oil 1 L") is True
+    assert is_missing_explicit_qty("Milk 500 ml", "Milk 500 ml") is True
+    assert is_missing_explicit_qty("Milk 500 ml packet dena", "Milk 500 ml") is True
+
+    # Explicit quantities and unit conversions stay allowed.
+    assert is_missing_explicit_qty("2 Sunflower oil 1 L", "Sunflower oil 1 L") is False
+    assert is_missing_explicit_qty("Sunflower oil 1 L 2 packet", "Sunflower oil 1 L") is False
+    assert is_missing_explicit_qty("ek Milk 500 ml", "Milk 500 ml") is False
+    assert is_missing_explicit_qty("1 litre doodh", "Milk 500 ml") is False
+    assert is_missing_explicit_qty("1 kg sugar", "Sugar") is False
+
+    # Even if LLM mistakenly guesses qty=1 for 'Sunflower oil 1 L', validator blocks it and asks.
+    p_oil = validate_llm_payload(
+        {"language": "hinglish", "actions": [{"type": "add", "product_id": 1, "qty": 1}], "question": None},
+        products,
+        user_text="Sunflower oil 1 L",
+    )
+    assert p_oil.actions == []
+    assert "Sunflower oil 1 L" in p_oil.question
+    assert "packet" in p_oil.question.lower()
+
+    p_milk = validate_llm_payload(
+        {"language": "en", "actions": [{"type": "add", "product_id": 2, "qty": 1}], "question": None},
+        products,
+        user_text="Milk 500 ml",
+    )
+    assert p_milk.actions == []
+    assert "Milk 500 ml" in p_milk.question
+    assert "packets" in p_milk.question.lower()
+
+    # '1 litre doodh' still passes through as 2 packets of Milk 500 ml.
+    p_doodh = validate_llm_payload(
+        {"language": "hinglish", "actions": [{"type": "add", "product_id": 2, "qty": 2}], "question": None},
+        products,
+        user_text="1 litre doodh",
+    )
+    assert p_doodh.actions == [ParsedAction(type="add", product_id=2, qty_milli=2000)]
+
+    # '2 kilo chini' saves exactly 2 kg Sugar (2000 milli-units).
+    p_sugar = validate_llm_payload(
+        {"language": "hinglish", "actions": [{"type": "add", "product_id": 3, "qty": 2}], "question": None},
+        products,
+        user_text="2 kilo chini",
+    )
+    assert p_sugar.actions == [ParsedAction(type="add", product_id=3, qty_milli=2000)]
+
+
+def test_two_kilo_chini_saves_2kg_not_1kg(tmp_path, monkeypatch):
+    client, db_file, stores, products = _setup_app(tmp_path, monkeypatch)
+    sugar_id = products[("sharma-kirana", "Sugar")]
+
+    monkeypatch.setattr(
+        main_module,
+        "parse_message",
+        lambda **kw: ParsedMessage(
+            language="hinglish",
+            actions=[ParsedAction(type="add", product_id=sugar_id, qty_milli=2000)],
+        ),
+    )
+
+    res = client.post(
+        "/message",
+        json={"id": "chini-2kg", "store": "sharma-kirana", "from": "9999888877", "text": "2 kilo chini"},
+    )
+    assert res.status_code == 200
+    assert "2 kg Sugar" in res.json()["reply"]
+    assert "Rs 92" in res.json()["reply"]
+
+    conn = connect(db_file)
+    try:
+        item = conn.execute(
+            "SELECT qty, amount FROM order_items WHERE store_id = ? AND product_id = ?",
+            (stores["sharma-kirana"], sugar_id),
+        ).fetchone()
+        assert item["qty"] == 2000
+        assert item["amount"] == 9200
+    finally:
+        conn.close()
