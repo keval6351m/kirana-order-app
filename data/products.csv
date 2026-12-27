@@ -1,0 +1,15 @@
+store,product,unit,price,stock
+sharma-kirana,Sugar,kg,46,50
+sharma-kirana,Basmati rice,kg,110,40
+sharma-kirana,Toor dal,kg,150,20
+sharma-kirana,Moong dal,kg,120,15
+sharma-kirana,Sunflower oil 1 L,packet,155,12
+sharma-kirana,Groundnut oil 1 L,packet,190,10
+sharma-kirana,Milk 500 ml,packet,34,30
+sharma-kirana,Glucose biscuit,packet,10,60
+patel-store,Sugar,kg,44,60
+patel-store,Onion,kg,35,50
+patel-store,Potato,kg,30,50
+patel-store,Milk 500 ml,packet,33,20
+patel-store,Eggs,piece,7,120
+patel-store,Bread,packet,45,4

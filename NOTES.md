@@ -1,0 +1,81 @@
+# Kirana Order App — NOTES.md
+
+> Source of truth: `Kriyalo task kirana store app.pdf`  
+> Reference guide: `Kirana_App_Project_Report.pdf`
+
+## Project Rules (Always Follow)
+- **Stack:** Python FastAPI, SQLite, plain HTML/CSS/JS, single Docker container on port `8000`.
+- **LLM boundary:** LLM only converts a customer message into structured JSON. Python decides product validity, price, stock, totals, and DB writes.
+- **Tenant isolation:** Every database query on store data filters by `store_id`.
+- **Workflow:** One step at a time, then stop. Explain code in simple Gujarati written in English letters (Gujlish).
+- **Verification:** After each step, run tests, show real output, and update this file.
+- **Docker contract:** `docker compose up` starts on port `8000`; `docker compose down -v` clears all data. Empty DB seeds from `data/stores.csv` and `data/products.csv`.
+- **API contract:**
+  - `POST /message` with `{"id", "store", "from", "text"}` -> `{"reply": "..."}`
+  - `GET /orders.csv` with `X-API-Key` header (invalid/missing -> HTTP `401`) -> CSV columns `order_id,customer,product,qty,amount,status`
+
+## Disagreements / Gaps Between Report PDF and Task PDF (Following Task PDF)
+1. **Missing `name` column in `stores` table:** Task PDF `data/stores.csv` has `store,name,email,password,api_key`. Report PDF schema omitted `name`. We will include `name` in `stores`.
+2. **Missing `store_id` filter in report's `add_item` snippet:** Report PDF wrote `SELECT price FROM products WHERE id=?` without `AND store_id=?`. We will always filter by `store_id`.
+3. **LLM call inside DB transaction in report's `/message` snippet:** Report PDF code snippet wraps `handle(...)` inside `with transaction() as db:`, conflicting with its own note to run LLM calls outside the DB transaction. We will call the LLM **before** opening the write transaction.
+4. **Duplicate product update in `add_item`:** Report PDF text says to update the existing `order_items` row when the same product is added again, but its snippet only does `INSERT`. We will merge/update the existing row in the same order.
+5. **External units/amounts in `/orders.csv`:** Report PDF stores price in paisa and qty in thousandths (`0.5 kg = 500`), but doesn't remind to convert back for `/orders.csv`. Task PDF requires external `qty` in product file units (e.g., `2`, `0.5`) and `amount` in rupees (e.g., `92`).
+6. **`order_items` tenant isolation:** Report PDF schema has no `store_id` column on `order_items`. We will include `store_id` on `order_items` so every query on store data can filter directly by `store_id`.
+7. **Chat/UI language:** Report PDF mockups use Gujlish (`Message lakho...`, `4 j chhe, 4 lau?`), while Task PDF requires understanding English, Hindi, and Hinglish (Hindi in English letters) with an English example reply (`Done! 2 kg Sugar, total Rs 92.`). We will keep the UI clean in English and make chat replies match the customer's language (English/Hinglish/Hindi).
+8. **Optional WhatsApp:** Only consider after everything required is complete and tested.
+
+## Step-by-Step Plan (One Step at a Time)
+- [x] **Step 0:** Read both PDFs, compare differences, create `NOTES.md` (no code yet).
+- [x] **Step 1:** Folder structure, `requirements.txt` (pinned), `Dockerfile`, `docker-compose.yml`, `.env.example`, `.gitignore`, `data/stores.csv`, `data/products.csv`, minimal `app/main.py` with `GET /health`, and `tests/test_health.py`.
+- [x] **Step 2:** SQLite schema (`app/db.py`) + CSV seeder (`app/seed.py`) with password hashing, trimmed CSV reading, integer paise/thousandths, empty-DB-only seeding, FastAPI lifespan startup hook, and unit tests (`tests/test_db_seed.py`).
+- [x] **Step 3:** Order rules engine (`app/orders.py`) — atomic stock update, price from DB, integer math (paisa + milli-units, `ROUND_HALF_UP`), `add`, `set_qty`, `remove`, `cancel`, `show total`, `mark done`, duplicate `order_items` merge, removing last item cancels order (keeping last qty, no `qty=0` rows), unit rules (whole numbers for packet/piece, decimals allowed for kg), strict `store_id` filtering on every query, both `*_tx` and standalone wrappers + unit tests (`tests/test_orders.py`, including concurrent last-stock race and cross-store product/order attempts).
+- [ ] **Step 4:** Groq LLM message parser (`app/llm.py`) — prompt with store's products, recent history, pending question -> strict JSON schema -> Python validator (product belongs to store, positive qty, integer packet/piece, never invent price). Error handling without caching failed message IDs + tests with mocked LLM.
+- [ ] **Step 5:** `POST /message` API (`app/main.py`) — store lookup by slug, idempotency by `(store_id, msg_id)`, keep `from` value as sent, LLM outside DB transaction, DB transaction for order + chat history + pending + saved reply + integration tests.
+- [ ] **Step 6:** `GET /orders.csv` endpoint — `X-API-Key` auth (401 on wrong/missing), strict `store_id` filter, unit & rupee formatting, statuses `new`/`done`/`cancelled` (cancelled orders stay with last item qty, no `qty=0` rows) + tests.
+- [ ] **Step 7:** Store owner auth & APIs — signup, login, logout (signed HttpOnly cookie), dashboard shows the store's own `api_key`, products CRUD, orders list & mark done (`store_id` strictly from session) + tests.
+- [ ] **Step 8:** Plain HTML/CSS/JS UI (`app/static/`) — login/signup, products page, orders dashboard (with store API key), public customer chat page (`/s/{store_slug}`) requiring a 10-digit phone number first, mobile-first `#0f7a5a` theme, safe `textContent` rendering.
+- [ ] **Step 9:** Full end-to-end tests (including Docker `down -v` then `up`, CSV reload, concurrent last-stock test, multi-store isolation, Hindi/Hinglish chat), README (with run steps, decisions, assumptions, AI mistake & fix, risks), and prep notes for the 5-min demo video.
+
+## Confirmed Decisions (Approved by User)
+1. **LLM provider:** Groq. Env vars: `LLM_API_KEY`, `LLM_BASE_URL` (default `https://api.groq.com/openai/v1`), `LLM_MODEL` (default `llama-3.3-70b-versatile`). App starts even if `LLM_API_KEY` is empty.
+2. **Removing the last item:** Cancels the order (`status = 'cancelled'`). Keeps its item row with the **last quantity** — **no `qty=0` rows** in DB or `/orders.csv`.
+3. **Cancelled orders in `/orders.csv`:** Stay in `/orders.csv` with `status = cancelled`.
+4. **Open order grouping:** Follow-up messages join the same open `new` order (e.g., `"2 kg sugar"` then `"1 sunflower"` -> one `order_id`, total Rs 247).
+5. **Store API key visibility:** Show the store's own `api_key` on its dashboard after login (stored so owner can view it, matched safely with `hmac.compare_digest` on `GET /orders.csv`).
+6. **Chat reply language:** Reply in the customer's language: **English, Hindi, or Hinglish**.
+7. **Phone numbers:** Web chat page requires a **10-digit** phone number. `POST /message` keeps the `"from"` value **as sent** (trimmed only).
+8. **Step 1 health endpoint:** Minimal `app/main.py` with `GET /health`.
+9. **All report fixes & other assumptions below are approved.**
+
+## Assumptions & Implementation Details
+- **Internal numeric storage:** Price stored in paisa (`int`, Rs 46 -> `4600`), qty stored in milli-units (`int`, 0.5 kg -> `500`, 2 packet -> `2000`), line amount in paisa = `round(price_paisa * qty_milli / 1000)` (converted to clean rupees in `/orders.csv` and replies).
+- **CSV `amount` & `qty` format:** Output as integer if whole number (e.g. `2`, `92`), or decimals otherwise (e.g. `0.5`, `22.5`).
+- **Multiple items per order in `/orders.csv`:** One row per line item, sharing the same `order_id`.
+- **Active order per customer:** A customer (`store_id`, `phone`) has at most one active `new` order at a time. New additions/edits/removals apply to that `new` order; once owner marks it `done` or customer cancels it, the next order starts a fresh `order_id`.
+- **Clear message = save immediately:** If product, unit/variant, qty, and stock are all clear, save immediately and reply with item summary + total (no extra confirmation step).
+- **Insufficient stock:** Do not modify stock/order for that item; save a pending question with how much is left and ask customer whether to take the available qty.
+- **Ambiguous products / units:** e.g. `"tel dena"` asks which oil (Sunflower vs Groundnut) and how many packets. `"1 litre doodh"` maps to 2 packets of `Milk 500 ml` (since unit is `packet`).
+- **Unit rules:** `kg` allows decimals (`0.5`, `1.5`, etc.); `packet` and `piece` require whole numbers.
+- **Bargaining / fixed prices:** Ignore customer price demands, never change DB price, politely say prices are fixed.
+- **Idempotency:** `messages` table keyed by `(store_id, msg_id)`. Duplicate `msg_id` for the same store returns the exact previously saved reply without re-running LLM or modifying stock. LLM/system failures are **not** cached so retries work.
+- **Cross-store safety:** Internal integer `store_id` used everywhere; every table storing store data (`products`, `orders`, `order_items`, `chats`, `messages`) carries `store_id`. Owner APIs derive `store_id` solely from the signed session cookie.
+- **Auth & secrets:** Passwords hashed with stdlib `hashlib.scrypt` / `pbkdf2_hmac`. `SESSION_SECRET` loaded from env with a safe fallback for local container restarts if unset (documented in README as a risk/note).
+- **Store link format:** `/s/{store_slug}` for customers (e.g. `/s/sharma-kirana`).
+- **LLM failure fallback:** Do not save or alter any order; return a polite "try again shortly" message and do **not** save to `messages` idempotency cache.
+- **No WhatsApp yet:** Excluded from core steps; can be added only after Step 9 passes if desired.
+
+## Unclear / Questions for User
+*(All initial questions answered on 2026-12-27.)*
+
+## AI Mistakes & Fixes Log (for final README)
+*(To be updated as we build and test.)*
+
+## Progress Log
+- **2026-12-27 (Step 0):** Read both PDFs fully, noted all differences between Task PDF and Report PDF, created `NOTES.md`.
+- **2026-12-27 (Step 1):** Created folder structure (`app/`, `app/static/`, `data/`, `tests/`), `requirements.txt` (pinned: `fastapi==0.168.5`, `uvicorn==0.58.0`, `httpx==0.29.0`, `pytest==9.2.0`), `Dockerfile`, `docker-compose.yml` (port 8000, named volume `dbdata:/app/db`, read-only `./data:/app/data:ro`), `.env.example`, `.gitignore`, `data/stores.csv`, `data/products.csv`, minimal `app/main.py` (`GET /health`), and `tests/test_health.py`.
+  - **Checks run:** `docker compose config` passed cleanly. `python -m pytest -v` passed (`2 passed, 1 warning in 13.57s`) against local env (`fastapi 0.143.0`, `uvicorn 0.49.0`, `httpx 0.28.1`, `pytest 9.1.1`).
+  - **Docker verified by user:** Docker Desktop running and `GET /health` works.
+- **2026-12-27 (Step 2):** Verified `data/stores.csv` (2 stores) and `data/products.csv` (14 products) match Task PDF 100%. Added `app/db.py` (tables `stores` with `name`, `products`, `orders`, `order_items` with `store_id` + composite FKs + `CHECK (qty > 0)`, `chats`, `messages` keyed by `(store_id, msg_id)`, partial unique index ensuring one `new` order per `(store_id, phone)`, `BEGIN IMMEDIATE` transaction helper, exact `Decimal` paise/milli-unit helpers, `scrypt` password hashing), `app/seed.py` (seeds only when `stores` is empty, trims spaces, handles UTF-8 BOM, rolls back on error), wired `seed_from_csv()` into `app/main.py` lifespan, and added `tests/test_db_seed.py`.
+  - **Checks run:** `python -m pytest -v` passed (`8 passed, 1 warning in 26.92s`).
+- **2026-12-27 (Step 3):** Added `app/orders.py` (`add_item`, `set_item_qty`, `remove_item`, `cancel_order`, `get_open_order`, `mark_order_done` + `*_tx` helpers) and `tests/test_orders.py` (9 tests including concurrent last-stock test with `ThreadPoolExecutor` + `Barrier` and cross-store rejection tests).
+  - **Checks run:** `python -m pytest -v` passed (`17 passed, 1 warning in 36.55s`).
