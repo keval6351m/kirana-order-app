@@ -15,6 +15,7 @@ SESSION_COOKIE_NAME = "kirana_session"
 SESSION_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 _FALLBACK_SECRET = secrets.token_hex(32)
+_PLACEHOLDER_SECRETS = frozenset({"change-me-to-a-long-random-string"})
 
 
 @dataclass
@@ -29,8 +30,9 @@ class OwnerSession:
 
 def _get_session_secret() -> bytes:
     configured = os.getenv("SESSION_SECRET", "").strip()
-    secret = configured if configured else _FALLBACK_SECRET
-    return secret.encode("utf-8")
+    if not configured or configured in _PLACEHOLDER_SECRETS:
+        return _FALLBACK_SECRET.encode("utf-8")
+    return configured.encode("utf-8")
 
 
 def _b64encode(raw: bytes) -> str:

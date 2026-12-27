@@ -911,3 +911,40 @@ def api_mark_order_done(order_id: int, request: Request) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail=res.message)
         raise HTTPException(status_code=409, detail=res.message)
     return {"status": "done", "order_id": order_id}
+
+
+# ---------------------------------------------------------------------------
+# Public customer chat page (Step 7)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/stores/{store_slug}")
+def api_public_store(store_slug: str) -> dict[str, str]:
+    slug = store_slug.strip()
+    conn = connect()
+    try:
+        store = conn.execute(
+            "SELECT slug, name FROM stores WHERE slug = ?",
+            (slug,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+    return {"slug": str(store["slug"]), "name": str(store["name"])}
+
+
+@app.get("/s/{store_slug}")
+def customer_chat_page(store_slug: str):
+    slug = store_slug.strip()
+    conn = connect()
+    try:
+        store = conn.execute(
+            "SELECT slug FROM stores WHERE slug = ?",
+            (slug,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if store is None:
+        return FileResponse(STATIC_DIR / "store_not_found.html", status_code=404)
+    return FileResponse(STATIC_DIR / "chat.html")

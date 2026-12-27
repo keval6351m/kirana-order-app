@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order Chat - Kirana Order App</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="chat-page">
+  <header class="chat-topbar">
+    <div class="chat-topbar-inner">
+      <div>
+        <div id="store-name" class="brand">Kirana Store</div>
+        <div id="phone-badge" class="chat-subtitle hidden"></div>
+      </div>
+      <button id="change-phone-btn" class="nav-btn hidden" type="button">Change number</button>
+    </div>
+  </header>
+
+  <main id="phone-gate" class="auth-wrap">
+    <div class="auth-card">
+      <div id="gate-store-name" class="auth-header">Start Your Order</div>
+      <form id="phone-form" class="auth-body">
+        <div id="phone-error" class="notice error hidden"></div>
+        <div>
+          <label for="phone-input">Your 10-digit phone number</label>
+          <input
+            id="phone-input"
+            type="tel"
+            inputmode="numeric"
+            autocomplete="tel"
+            maxlength="10"
+            required
+            placeholder="9876543210"
+          >
+        </div>
+        <button id="start-btn" class="btn btn-full" type="submit">Start order</button>
+      </form>
+    </div>
+  </main>
+
+  <main id="chat-shell" class="chat-shell hidden">
+    <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+
+    <div class="chat-composer">
+      <div id="retry-bar" class="chat-retry-bar hidden">
+        <span id="retry-text">Message failed to send.</span>
+        <button id="retry-btn" class="btn-outline" type="button">Retry</button>
+      </div>
+      <form id="chat-form" class="chat-form">
+        <input
+          id="msg-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Type order (English / Hindi / Hinglish)..."
+          required
+        >
+        <button id="send-btn" class="btn" type="submit">Send</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="/static/chat.js"></script>
+</body>
+</html>
