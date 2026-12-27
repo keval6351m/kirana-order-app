@@ -409,13 +409,18 @@ def post_message(m: MessageIn) -> dict[str, str]:
 
         # Reload pending/history inside tx to keep state consistent.
         tx_history, tx_pending = _load_chat_state(db, store_id, phone)
+        # Never reply in Devanagari when the customer typed in Roman letters (Hinglish).
+        reply_lang = parsed.language
+        if reply_lang == "hi" and not any("\u0900" <= ch <= "\u097f" for ch in text):
+            reply_lang = "hinglish"
+
         reply, new_pending = _apply_actions_tx(
             db=db,
             store_id=store_id,
             phone=phone,
             products_by_id=products_by_id,
             pending=tx_pending,
-            lang=parsed.language,
+            lang=reply_lang,
             actions=parsed.actions,
             question=parsed.question,
         )

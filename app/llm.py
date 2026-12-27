@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -160,45 +161,28 @@ def build_system_prompt(
             )
 
     return (
-        f"You are an order-understanding parser for the kirana store '{store_name}'.\n"
-        "Your ONLY job is to convert the customer's latest message into strict JSON.\n"
-        "Never calculate prices, discounts, stock changes, or totals.\n\n"
-        f"STORE PRODUCTS (ONLY these exist):\n{json.dumps(catalog, ensure_ascii=False)}\n\n"
-        f"CURRENT OPEN ORDER:\n{json.dumps(order_view, ensure_ascii=False)}\n\n"
-        f"PENDING QUESTION:\n{json.dumps(pending, ensure_ascii=False)}\n\n"
+        f"Order parser for kirana store '{store_name}'. Output ONLY strict JSON: "
+        '{"language":"en"|"hi"|"hinglish","actions":[...],"question":null|"<short question>"}. '
+        "Never compute prices/totals/discounts.\n"
+        f"PRODUCTS:{json.dumps(catalog, separators=(',', ':'), ensure_ascii=False)}\n"
+        f"OPEN_ORDER:{json.dumps(order_view, separators=(',', ':'), ensure_ascii=False)}\n"
+        f"PENDING:{json.dumps(pending, separators=(',', ':'), ensure_ascii=False)}\n"
+        "LANG: 'hi'=Devanagari script; 'hinglish'=Hindi words in English letters (e.g. tel dena, aadha kilo, hata do, cancel karo, 40 me do, haan, nahi); 'en'=pure English.\n"
+        "ACTIONS:\n"
+        '{"type":"add","product_id":int,"qty":num} | {"type":"set_qty","product_id":int,"qty":num} | '
+        '{"type":"remove","product_id":int} | {"type":"cancel"} | {"type":"confirm_pending"} | '
+        '{"type":"reject_pending"} | {"type":"show"} | {"type":"bargain"} | '
+        '{"type":"unavailable","item":str} | {"type":"other"}\n'
         "RULES:\n"
-        "1. Understand English, Hindi (Devanagari), and Hinglish (Hindi in English letters).\n"
-        '2. Set "language" to "hi" (Devanagari Hindi), "hinglish" (Hindi in English letters), or "en" (English).\n'
-        "3. Return ONLY a JSON object with keys: language, actions, question.\n"
-        '   Allowed action objects:\n'
-        '   - {"type": "add", "product_id": <int>, "qty": <number>}\n'
-        '   - {"type": "set_qty", "product_id": <int>, "qty": <number>}\n'
-        '   - {"type": "remove", "product_id": <int>}\n'
-        '   - {"type": "cancel"}\n'
-        '   - {"type": "confirm_pending"}\n'
-        '   - {"type": "reject_pending"}\n'
-        '   - {"type": "show"}\n'
-        '   - {"type": "bargain"}\n'
-        '   - {"type": "unavailable", "item": "<short name>"}\n'
-        '   - {"type": "other"}\n'
-        "4. Use product_id strictly from STORE PRODUCTS. Never invent IDs or substitute products.\n"
-        "5. Pack/unit conversions:\n"
-        '   - "1 litre doodh" / "1 L milk" with "Milk 500 ml" (unit packet) => qty 2\n'
-        '   - "aadha litre doodh" / "500 ml milk" with "Milk 500 ml" => qty 1\n'
-        '   - "1.5 litre doodh" => qty 3\n'
-        '   - "aadha kilo" / "half kg" => 0.5, "pav kilo" / "250 g" => 0.25, "dedh kilo" => 1.5, "dhai kilo" => 2.5\n'
-        '   - "1 dozen eggs" / "ek darjan ande" => 12\n'
-        "6. Ambiguous or incomplete requests: NEVER guess.\n"
-        '   - If multiple products match (e.g. "tel dena" / "oil" when both Sunflower oil and Groundnut oil exist) or quantity is missing for add/set_qty, set "actions": [] and write a short polite "question" in the customer\'s language.\n'
-        '   - Exception: for removing an item already in CURRENT OPEN ORDER (e.g. "sugar hata do", "remove sugar"), use {"type": "remove", "product_id": <id>}.\n'
-        "7. Fixed prices / bargaining: If the customer asks for a discount or names a lower/custom price (e.g. \"40 me de do\", \"40 ma aapo\", \"2 kg sugar at 40\", \"discount\"), return actions [{\"type\": \"bargain\"}] and do NOT add items at a custom price.\n"
-        "8. Unavailable items: If the customer asks for something not in STORE PRODUCTS (e.g. pizza, or bread when this store has no bread), return [{\"type\": \"unavailable\", \"item\": \"<item>\"}].\n"
-        "9. Pending question:\n"
-        "   - If PENDING QUESTION has type \"insufficient_stock\": yes/ok/haan/theek hai/de do => [{\"type\": \"confirm_pending\"}]; no/nahi/rehne do => [{\"type\": \"reject_pending\"}]; a specific number => use add or set_qty matching pending mode.\n"
-        "   - If PENDING QUESTION has type \"clarify\": combine it with recent chat history to resolve the customer's answer (e.g. \"1 sunflower\" => add 1 packet of Sunflower oil 1 L).\n"
-        "10. For clear order messages (e.g. \"2 kg sugar\", \"1 litre doodh\"), emit the action immediately with \"question\": null.\n"
-        "11. Do NOT output price, total, or amount fields.\n"
-        "12. For greeting or unrelated text, return [{\"type\": \"other\"}] with a short helpful \"question\" in the customer's language.\n"
+        "- Use ONLY product_id from PRODUCTS. Never guess or substitute.\n"
+        "- Conversions: 1 litre doodh=2 packets Milk 500 ml; aadha litre=1; 1.5 litre=3; aadha/half kg=0.5; pav/250g=0.25; dedh=1.5; dhai=2.5; 1 dozen/darjan=12.\n"
+        "- Ambiguous/missing qty: actions=[], ask in customer's language BOTH which exact variant AND how many packets/units (e.g. 'tel dena' -> language='hinglish', question='Aapko Sunflower oil 1 L chahiye ya Groundnut oil 1 L, aur kitne packet?').\n"
+        "- Remove item in OPEN_ORDER (e.g. 'sugar hata do') -> remove without asking qty. 'order cancel karo' -> cancel.\n"
+        "- Custom price/discount (e.g. 'sugar 40 me do', '40 ma aapo') -> [{\"type\":\"bargain\"}], do NOT add item.\n"
+        "- Item not in PRODUCTS -> [{\"type\":\"unavailable\",\"item\":\"<name>\"}].\n"
+        "- PENDING insufficient_stock: yes/haan/ok/offered qty -> confirm_pending; no/nahi -> reject_pending; other qty -> add/set_qty.\n"
+        "- PENDING clarify: resolve using history (e.g. '1 sunflower' -> add 1 packet Sunflower oil 1 L).\n"
+        "- Clear order -> emit action immediately, question=null. Greeting/other -> [{\"type\":\"other\"}] with short helpful question in customer's language."
     )
 
 
@@ -326,33 +310,55 @@ def parse_message(
             "content": build_system_prompt(store_name, products, open_order, pending),
         }
     ]
-    for turn in history[-10:]:
+    for turn in history[-6:]:
         role = turn.get("role")
         content = turn.get("content")
         if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
             messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": user_text})
 
-    payload = {
+    payload: dict[str, Any] = {
         "model": resolved_model,
         "messages": messages,
         "temperature": 0,
         "max_completion_tokens": 1024,
         "response_format": {"type": "json_object"},
     }
+    if "gpt-oss" in resolved_model.lower():
+        payload["reasoning_effort"] = "low"
 
-    try:
-        response = httpx.post(
-            f"{resolved_base}/chat/completions",
-            headers={"Authorization": f"Bearer {resolved_key}"},
-            json=payload,
-            timeout=timeout,
-        )
-    except httpx.HTTPError as exc:
-        raise LLMError(f"LLM network error: {type(exc).__name__}") from exc
+    response = None
+    for attempt in range(3):
+        try:
+            response = httpx.post(
+                f"{resolved_base}/chat/completions",
+                headers={"Authorization": f"Bearer {resolved_key}"},
+                json=payload,
+                timeout=timeout,
+            )
+        except httpx.HTTPError as exc:
+            raise LLMError(f"LLM network error: {type(exc).__name__}") from exc
 
+        if response.status_code != 429 or attempt == 2:
+            break
+        retry_after = response.headers.get("retry-after", "")
+        try:
+            wait_s = min(max(float(retry_after), 0.5), 4.0)
+        except ValueError:
+            wait_s = 1.5 * (attempt + 1)
+        time.sleep(wait_s)
+
+    assert response is not None
     if response.status_code != 200:
-        raise LLMError(f"LLM API returned HTTP {response.status_code}")
+        err_code = ""
+        try:
+            err_body = response.json()
+            if isinstance(err_body, dict) and isinstance(err_body.get("error"), dict):
+                err_code = str(err_body["error"].get("code") or "")
+        except ValueError:
+            err_code = ""
+        suffix = f" ({err_code})" if err_code else ""
+        raise LLMError(f"LLM API returned HTTP {response.status_code}{suffix}")
 
     try:
         body = response.json()

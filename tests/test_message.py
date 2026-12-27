@@ -305,3 +305,72 @@ def test_validate_llm_payload_rejects_cross_store_id_and_fractional_packet():
     # Bad schema raises LLMError
     with pytest.raises(LLMError):
         validate_llm_payload({"language": "en", "actions": "bad"}, products)
+
+
+def test_parse_message_sets_reasoning_effort_low_for_gpt_oss(monkeypatch):
+    from app import llm as llm_module
+
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"language": "hinglish", "actions": [], "question": "Aapko Sunflower oil 1 L chahiye ya Groundnut oil 1 L, aur kitne packet?"}'
+                        }
+                    }
+                ]
+            }
+
+    def fake_post(url, headers, json, timeout):
+        captured["url"] = url
+        captured["payload"] = json
+        return FakeResponse()
+
+    monkeypatch.setattr(llm_module.httpx, "post", fake_post)
+
+    res = llm_module.parse_message(
+        store_name="Sharma Kirana",
+        products=[
+            {"id": 1, "name": "Sunflower oil 1 L", "unit": "packet", "price": 15500, "stock": 12000},
+            {"id": 2, "name": "Groundnut oil 1 L", "unit": "packet", "price": 19000, "stock": 10000},
+        ],
+        history=[],
+        pending=None,
+        open_order=None,
+        user_text="tel dena",
+        api_key="dummy-key",
+        model="openai/gpt-oss-120b",
+    )
+    assert captured["payload"]["reasoning_effort"] == "low"
+    assert res.language == "hinglish"
+    assert "packet" in res.question.lower()
+    assert "sunflower" in res.question.lower()
+    assert "groundnut" in res.question.lower()
+
+
+def test_roman_text_never_gets_devanagari_reply(tmp_path, monkeypatch):
+    client, _, _, products = _setup_app(tmp_path, monkeypatch)
+    sugar_id = products[("sharma-kirana", "Sugar")]
+
+    monkeypatch.setattr(
+        main_module,
+        "parse_message",
+        lambda **kw: ParsedMessage(
+            language="hi",  # Simulate LLM confusing Roman Hinglish with Devanagari Hindi
+            actions=[ParsedAction(type="add", product_id=sugar_id, qty_milli=1000)],
+        ),
+    )
+
+    res = client.post(
+        "/message",
+        json={"id": "lang-fix-1", "store": "sharma-kirana", "from": "5000000299", "text": "1 kilo sugar"},
+    )
+    assert res.status_code == 200
+    reply = res.json()["reply"]
+    assert "Ho gaya!" in reply
+    assert not any("\u0900" <= ch <= "\u097f" for ch in reply)
