@@ -1,9 +1,12 @@
+import csv
+import hmac
+import io
 import json
 import os
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 
 from app.db import connect, milli_to_units_str, paise_to_rupees_str, transaction
@@ -432,3 +435,75 @@ def post_message(m: MessageIn) -> dict[str, str]:
             (store_id, msg_id, reply),
         )
         return {"reply": reply}
+
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value: str) -> str:
+    if value and (
+        value[0] in _CSV_FORMULA_PREFIXES
+        or value.lstrip()[:1] in _CSV_FORMULA_PREFIXES
+    ):
+        return "'" + value
+    return value
+
+
+def _find_store_by_api_key(conn, api_key: str | None) -> int | None:
+    if not api_key or not api_key.strip():
+        return None
+    supplied = api_key.strip()
+    matched_id: int | None = None
+    rows = conn.execute("SELECT id, api_key FROM stores").fetchall()
+    for row in rows:
+        stored_key = str(row["api_key"])
+        if hmac.compare_digest(supplied.encode("utf-8"), stored_key.encode("utf-8")):
+            matched_id = int(row["id"])
+    return matched_id
+
+
+@app.get("/orders.csv")
+def get_orders_csv(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> Response:
+    conn = connect()
+    try:
+        store_id = _find_store_by_api_key(conn, x_api_key)
+        if store_id is None:
+            raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+        rows = conn.execute(
+            """
+            SELECT o.id AS order_id,
+                   o.phone AS customer,
+                   p.name AS product,
+                   oi.qty AS qty,
+                   oi.amount AS amount,
+                   o.status AS status
+            FROM order_items oi
+            JOIN orders o
+              ON o.id = oi.order_id AND o.store_id = oi.store_id
+            JOIN products p
+              ON p.id = oi.product_id AND p.store_id = oi.store_id
+            WHERE oi.store_id = ? AND o.store_id = ? AND p.store_id = ?
+            ORDER BY o.id ASC, p.name ASC
+            """,
+            (store_id, store_id, store_id),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["order_id", "customer", "product", "qty", "amount", "status"])
+    for row in rows:
+        writer.writerow(
+            [
+                int(row["order_id"]),
+                _csv_safe(str(row["customer"])),
+                _csv_safe(str(row["product"])),
+                milli_to_units_str(int(row["qty"])),
+                paise_to_rupees_str(int(row["amount"])),
+                str(row["status"]),
+            ]
+        )
+
+    return Response(content=buf.getvalue(), media_type="text/csv; charset=utf-8")
