@@ -4,61 +4,190 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Order Chat - Kirana Order App</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/customer.css">
 </head>
-<body class="chat-page">
-  <header class="chat-topbar">
-    <div class="chat-topbar-inner">
-      <div>
-        <div id="store-name" class="brand">Kirana Store</div>
-        <div id="phone-badge" class="chat-subtitle hidden"></div>
-      </div>
-      <button id="change-phone-btn" class="nav-btn hidden" type="button">Change number</button>
-    </div>
-  </header>
-
-  <main id="phone-gate" class="auth-wrap">
-    <div class="auth-card">
-      <div id="gate-store-name" class="auth-header">Start Your Order</div>
-      <form id="phone-form" class="auth-body">
-        <div id="phone-error" class="notice error hidden"></div>
-        <div>
-          <label for="phone-input">Your 10-digit phone number</label>
-          <input
-            id="phone-input"
-            type="tel"
-            inputmode="numeric"
-            autocomplete="tel"
-            maxlength="10"
-            required
-            placeholder="9876543210"
-          >
+<body>
+  <div class="customer-frame">
+    <!-- 1. Welcome Screen -->
+    <section id="welcome-screen" class="welcome-screen">
+      <div class="welcome-hero">
+        <div class="welcome-status-row">
+          <span class="online-pill">
+            <span class="online-dot"></span>
+            Online
+          </span>
         </div>
-        <button id="start-btn" class="btn btn-full" type="submit">Start order</button>
-      </form>
-    </div>
-  </main>
 
-  <main id="chat-shell" class="chat-shell hidden">
-    <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+        <div class="hero-logo-wrap" aria-hidden="true">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+        </div>
 
-    <div class="chat-composer">
-      <div id="retry-bar" class="chat-retry-bar hidden">
-        <span id="retry-text">Message failed to send.</span>
-        <button id="retry-btn" class="btn-outline" type="button">Retry</button>
+        <div class="welcome-label">Welcome to</div>
+        <h1 id="welcome-store-name" class="welcome-store-name">Kirana Store</h1>
+        <p class="welcome-tagline">Order your groceries easily by chatting in English, Hindi, or Hinglish.</p>
+
+        <svg class="hero-decor" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+          <circle cx="60" cy="60" r="54" stroke="#ffffff" stroke-width="6"></circle>
+          <circle cx="60" cy="60" r="34" stroke="#ffffff" stroke-width="6"></circle>
+        </svg>
       </div>
-      <form id="chat-form" class="chat-form">
-        <input
-          id="msg-input"
-          type="text"
-          autocomplete="off"
-          placeholder="Type order (English / Hindi / Hinglish)..."
-          required
-        >
-        <button id="send-btn" class="btn" type="submit">Send</button>
-      </form>
-    </div>
-  </main>
+
+      <div class="welcome-body">
+        <div class="feature-grid">
+          <div class="feature-tile">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+              </svg>
+            </div>
+            <div class="feature-tile-title">Quick Ordering</div>
+          </div>
+
+          <div class="feature-tile">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <polyline points="9 12 11 14 15 10"></polyline>
+              </svg>
+            </div>
+            <div class="feature-tile-title">Fixed Prices</div>
+          </div>
+
+          <div class="feature-tile">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </div>
+            <div class="feature-tile-title">Hindi &amp; Hinglish</div>
+          </div>
+        </div>
+
+        <div>
+          <button id="go-phone-btn" class="btn-navy" type="button">
+            <span>Start Ordering</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+          <p class="welcome-note">Clear orders are saved immediately with your total.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Phone Number Screen -->
+    <section id="phone-gate" class="phone-screen hidden">
+      <div class="phone-topbar">
+        <button id="back-to-welcome-btn" class="icon-btn" type="button" aria-label="Back to welcome">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
+        <div id="gate-store-name" class="phone-topbar-title">Kirana Store</div>
+        <div style="width: 40px;"></div>
+      </div>
+
+      <div class="phone-body">
+        <div class="phone-cart-icon" aria-hidden="true">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+        </div>
+
+        <h2 class="phone-title">Enter Your<br>Phone Number</h2>
+        <p class="phone-subtitle">We will use this number for your order</p>
+
+        <form id="phone-form" class="phone-form">
+          <div id="phone-error" class="notice-error hidden"></div>
+          <div class="phone-field-wrap">
+            <span class="phone-prefix">+91</span>
+            <input
+              id="phone-input"
+              class="phone-input"
+              type="tel"
+              inputmode="numeric"
+              autocomplete="tel-national"
+              maxlength="10"
+              required
+              placeholder="9876543210"
+              aria-label="10-digit phone number"
+            >
+          </div>
+          <button id="start-btn" class="btn-navy" type="submit">Start Chat</button>
+          <div class="phone-hint">Enter 10 digits only (no spaces or dashes)</div>
+        </form>
+
+        <div class="phone-art" aria-hidden="true">
+          <svg width="160" height="110" viewBox="0 0 160 110" fill="none">
+            <ellipse cx="80" cy="96" rx="62" ry="9" fill="#eaf2ff"></ellipse>
+            <path d="M54 38h52l-6 54H60l-6-54z" fill="#dbe8ff" stroke="#13315c" stroke-width="2.5" stroke-linejoin="round"></path>
+            <path d="M66 38v-8a14 14 0 0 1 28 0v8" stroke="#13315c" stroke-width="2.5" stroke-linecap="round"></path>
+            <circle cx="68" cy="30" r="7" fill="#1664f6"></circle>
+            <circle cx="88" cy="27" r="9" fill="#0b1f3f"></circle>
+            <path d="M66 56h28M68 68h24" stroke="#1664f6" stroke-width="2.5" stroke-linecap="round" opacity="0.65"></path>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Chat Screen -->
+    <section id="chat-shell" class="chat-screen hidden">
+      <header class="chat-header">
+        <div class="chat-header-left">
+          <div class="header-cart-badge" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+          </div>
+          <div style="min-width: 0;">
+            <div id="store-name" class="chat-store-name">Kirana Store</div>
+            <div class="chat-store-meta">
+              <span class="online-dot"></span>
+              <span>Online</span>
+              <span id="phone-badge" class="hidden"></span>
+            </div>
+          </div>
+        </div>
+        <button id="change-phone-btn" class="change-phone-btn" type="button">Change</button>
+      </header>
+
+      <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+
+      <div class="chat-composer">
+        <div id="retry-bar" class="retry-bar hidden">
+          <span id="retry-text">Message failed to send.</span>
+          <button id="retry-btn" class="retry-btn" type="button">Retry</button>
+        </div>
+        <form id="chat-form" class="chat-form">
+          <input
+            id="msg-input"
+            class="msg-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Type a message..."
+            aria-label="Message"
+            required
+          >
+          <button id="send-btn" class="send-btn" type="submit" aria-label="Send message">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </section>
+  </div>
 
   <script src="/static/chat.js"></script>
 </body>

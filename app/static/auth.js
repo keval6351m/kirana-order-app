@@ -1,6 +1,8 @@
 (() => {
   const errBox = document.getElementById("auth-error");
   const submitBtn = document.getElementById("submit-btn");
+  const togglePwBtn = document.getElementById("toggle-pw-btn");
+  const passwordInput = document.getElementById("password");
 
   function showError(msg) {
     errBox.textContent = msg;
@@ -10,6 +12,14 @@
   function clearError() {
     errBox.textContent = "";
     errBox.classList.add("hidden");
+  }
+
+  if (togglePwBtn && passwordInput) {
+    togglePwBtn.addEventListener("click", () => {
+      const hidden = passwordInput.type === "password";
+      passwordInput.type = hidden ? "text" : "password";
+      togglePwBtn.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
+    });
   }
 
   async function postJson(url, body) {
@@ -40,7 +50,7 @@
       try {
         await postJson("/api/auth/login", {
           email: document.getElementById("email").value,
-          password: document.getElementById("password").value,
+          password: passwordInput.value,
         });
         window.location.href = "/owner";
       } catch (err) {
@@ -61,7 +71,7 @@
         await postJson("/api/auth/signup", {
           name: document.getElementById("name").value,
           email: document.getElementById("email").value,
-          password: document.getElementById("password").value,
+          password: passwordInput.value,
         });
         window.location.href = "/owner";
       } catch (err) {

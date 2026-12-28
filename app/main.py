@@ -623,14 +623,8 @@ def _product_to_dict(row) -> dict[str, Any]:
 
 
 @app.get("/")
-def root_page(request: Request):
-    conn = connect()
-    try:
-        session = get_optional_session(request, conn)
-    finally:
-        conn.close()
-    target = "/owner" if session is not None else "/login"
-    return RedirectResponse(url=target, status_code=302)
+def root_page():
+    return FileResponse(STATIC_DIR / "home.html")
 
 
 @app.get("/login")

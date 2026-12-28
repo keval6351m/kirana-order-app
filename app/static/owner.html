@@ -7,79 +7,244 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div id="store-title" class="brand">Store Dashboard</div>
-      <nav class="nav">
-        <button id="tab-orders" class="nav-btn active" type="button">Orders</button>
-        <button id="tab-products" class="nav-btn" type="button">Products</button>
-        <button id="logout-btn" class="nav-btn" type="button">Logout</button>
+  <div class="app-layout">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="sidebar-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="21" r="1"></circle>
+            <circle cx="20" cy="21" r="1"></circle>
+            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+          </svg>
+        </div>
+        <div id="sidebar-store-name" class="sidebar-store-name">Store Panel</div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button id="nav-dashboard" class="sidebar-btn active" type="button">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button id="nav-products" class="sidebar-btn" type="button">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+          </svg>
+          <span>Products</span>
+        </button>
+
+        <button id="nav-orders" class="sidebar-btn" type="button">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span>Orders</span>
+        </button>
       </nav>
+
+      <div class="sidebar-logout">
+        <button id="logout-btn" class="sidebar-btn" type="button">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menu-btn" class="menu-btn" type="button" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <span id="topbar-store-name" class="store-pill">Store</span>
+          <span class="online-pill"><span class="online-dot"></span>Store Online</span>
+        </div>
+        <div class="topbar-right">
+          <div id="store-avatar" class="avatar-circle" aria-hidden="true">S</div>
+        </div>
+      </header>
+
+      <main class="content">
+        <div id="notice" class="notice hidden"></div>
+
+        <!-- 1. Dashboard View -->
+        <section id="view-dashboard">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Dashboard</h1>
+              <p class="page-sub">Overview of your store products and orders</p>
+            </div>
+            <button id="refresh-dash-btn" class="btn-outline" type="button">Refresh</button>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon stat-icon-blue" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                </svg>
+              </div>
+              <div class="stat-label">Total Products</div>
+              <div id="stat-products" class="stat-value">0</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-icon stat-icon-green" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="21" r="1"></circle>
+                  <circle cx="20" cy="21" r="1"></circle>
+                  <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                </svg>
+              </div>
+              <div class="stat-label">Total Orders</div>
+              <div id="stat-total-orders" class="stat-value">0</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-icon stat-icon-orange" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+              </div>
+              <div class="stat-label">Done Orders</div>
+              <div id="stat-done-orders" class="stat-value">0</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-icon stat-icon-purple" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+              </div>
+              <div class="stat-label">New Orders</div>
+              <div id="stat-new-orders" class="stat-value">0</div>
+            </div>
+          </div>
+
+          <div class="dash-lower-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2 class="panel-title">Store Link &amp; API Key</h2>
+              </div>
+
+              <div class="share-block">
+                <div class="share-label">Customer Order Link</div>
+                <div class="share-row">
+                  <div id="store-link-text" class="mono-box"></div>
+                  <button id="copy-link-btn" class="btn-outline" type="button">Copy</button>
+                  <a id="open-link-btn" class="btn-outline" href="#">Open</a>
+                </div>
+              </div>
+
+              <div class="share-block">
+                <div class="share-label">Store API Key (for /orders.csv)</div>
+                <div class="share-row">
+                  <div id="api-key-text" class="mono-box"></div>
+                  <button id="copy-key-btn" class="btn-outline" type="button">Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2 class="panel-title">Recent Orders</h2>
+                <button id="view-all-orders-btn" class="link-btn" type="button">View All &rarr;</button>
+              </div>
+              <div id="recent-orders-list" class="recent-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Products View -->
+        <section id="view-products" class="hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Products Management</h1>
+              <p class="page-sub">Add, search, and update prices or stock</p>
+            </div>
+            <button id="toggle-add-btn" class="btn btn-blue btn-sm" type="button">+ Add Product</button>
+          </div>
+
+          <form id="product-form" class="product-form hidden">
+            <h2 id="product-form-title" class="product-form-title">Add Product</h2>
+            <div class="form-grid">
+              <div>
+                <label for="prod-name">Product Name</label>
+                <input id="prod-name" type="text" maxlength="80" required placeholder="e.g. Sugar">
+              </div>
+              <div>
+                <label for="prod-unit">Unit</label>
+                <input id="prod-unit" type="text" maxlength="30" required placeholder="kg / packet / piece">
+              </div>
+              <div>
+                <label for="prod-price">Price (&#8377;)</label>
+                <input id="prod-price" type="number" step="0.01" min="0" required placeholder="46">
+              </div>
+              <div>
+                <label for="prod-stock">Stock</label>
+                <input id="prod-stock" type="number" step="any" min="0" required placeholder="50">
+              </div>
+            </div>
+            <div class="form-actions">
+              <button id="save-product-btn" class="btn btn-blue btn-sm" type="submit">Save Product</button>
+              <button id="cancel-product-btn" class="btn-outline" type="button">Cancel</button>
+            </div>
+          </form>
+
+          <div class="search-bar input-icon-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
+            <input id="product-search" type="search" placeholder="Search products...">
+          </div>
+
+          <div id="products-container"></div>
+        </section>
+
+        <!-- 3. Orders View -->
+        <section id="view-orders" class="hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">Orders Management</h1>
+              <p class="page-sub">View orders and mark new orders as done</p>
+            </div>
+            <button id="refresh-orders-btn" class="btn-outline" type="button">Refresh</button>
+          </div>
+
+          <div id="order-filters" class="filter-tabs">
+            <button id="filter-all" class="filter-tab active" type="button" data-status="all">All (0)</button>
+            <button id="filter-new" class="filter-tab" type="button" data-status="new">New (0)</button>
+            <button id="filter-done" class="filter-tab" type="button" data-status="done">Done (0)</button>
+            <button id="filter-cancelled" class="filter-tab" type="button" data-status="cancelled">Cancelled (0)</button>
+          </div>
+
+          <div id="orders-container"></div>
+        </section>
+      </main>
     </div>
-  </header>
-
-  <main class="container">
-    <div id="notice" class="notice hidden"></div>
-
-    <section class="info-grid">
-      <div class="info-card">
-        <div class="info-label">Customer Order Link</div>
-        <div class="info-row">
-          <div id="store-link-text" class="mono-box"></div>
-          <button id="copy-link-btn" class="btn-outline" type="button">Copy</button>
-        </div>
-      </div>
-      <div class="info-card">
-        <div class="info-label">Store API Key (for /orders.csv)</div>
-        <div class="info-row">
-          <div id="api-key-text" class="mono-box"></div>
-          <button id="copy-key-btn" class="btn-outline" type="button">Copy</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="orders-section">
-      <div class="section-head">
-        <h2>Orders</h2>
-        <button id="refresh-orders-btn" class="btn-outline" type="button">Refresh</button>
-      </div>
-      <div id="orders-container"></div>
-    </section>
-
-    <section id="products-section" class="hidden">
-      <div class="section-head">
-        <h2>My Products</h2>
-        <button id="toggle-add-btn" class="btn btn-sm" type="button">+ Add product</button>
-      </div>
-
-      <form id="product-form" class="product-form hidden">
-        <div class="form-grid">
-          <div>
-            <label for="prod-name">Product name</label>
-            <input id="prod-name" type="text" maxlength="80" required placeholder="e.g. Sugar">
-          </div>
-          <div>
-            <label for="prod-unit">Unit</label>
-            <input id="prod-unit" type="text" maxlength="30" required placeholder="kg / packet / piece">
-          </div>
-          <div>
-            <label for="prod-price">Price (Rs)</label>
-            <input id="prod-price" type="number" step="0.01" min="0" required placeholder="46">
-          </div>
-          <div>
-            <label for="prod-stock">Stock</label>
-            <input id="prod-stock" type="number" step="any" min="0" required placeholder="50">
-          </div>
-        </div>
-        <div class="form-actions">
-          <button id="save-product-btn" class="btn btn-sm" type="submit">Save product</button>
-          <button id="cancel-product-btn" class="btn-outline" type="button">Cancel</button>
-        </div>
-      </form>
-
-      <div id="products-container"></div>
-    </section>
-  </main>
+  </div>
 
   <script src="/static/owner.js"></script>
 </body>

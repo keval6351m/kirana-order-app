@@ -4,17 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Store not found - Kirana Order App</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/customer.css">
 </head>
 <body>
-  <div class="auth-wrap">
-    <div class="auth-card">
-      <div class="auth-header">Store not found</div>
-      <div class="auth-body">
+  <div class="not-found-screen">
+    <div class="not-found-card">
+      <div class="not-found-header">
+        <div class="not-found-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
+          </svg>
+        </div>
+        <h1 class="not-found-title">Store not found</h1>
+      </div>
+      <div class="not-found-body">
         <p class="not-found-text">
           We couldn't find this store. Please check the link and try again.
         </p>
-        <a class="btn btn-full" href="/login">Go to store login</a>
+        <a class="btn-navy" href="/login">Go to store login</a>
       </div>
     </div>
   </div>

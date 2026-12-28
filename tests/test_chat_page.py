@@ -33,8 +33,16 @@ def test_customer_chat_page_valid_and_unknown_store(tmp_path, monkeypatch):
 
     ok_page = client.get("/s/sharma-kirana")
     assert ok_page.status_code == 200
+    assert "welcome-screen" in ok_page.text
     assert "phone-form" in ok_page.text
     assert "chat-form" in ok_page.text
+    assert "customer.css" in ok_page.text
+
+    # No WhatsApp, cart, or home delivery claims on customer pages
+    lower_html = ok_page.text.lower()
+    assert "whatsapp" not in lower_html
+    assert "home delivery" not in lower_html
+    assert "confirm order" not in lower_html
 
     missing_page = client.get("/s/no-such-kirana")
     assert missing_page.status_code == 404
@@ -59,3 +67,13 @@ def test_chat_js_safety_phone_validation_and_retry_id_reuse():
     assert "sendBtn.disabled = sending" in js_text
     assert "pendingRetry" in js_text
     assert "pendingRetry.id" in js_text
+    assert "formatTimestamp" in js_text
+
+    # No external CDN/image URLs in customer assets (SVG XML namespace is fine)
+    for fname in ("chat.html", "chat.js", "customer.css", "store_not_found.html"):
+        text = (STATIC_DIR / fname).read_text(encoding="utf-8")
+        cleaned = text.replace("http://www.w3.org/2000/svg", "")
+        assert "http://" not in cleaned
+        assert "https://" not in cleaned
+        assert "whatsapp" not in cleaned.lower()
+        assert "home delivery" not in cleaned.lower()
